@@ -157,6 +157,8 @@ fn run_client() -> Result<()> {
 
     let args: Vec<String> = std::env::args().skip(1).collect();
     let has = |flag: &str| args.iter().any(|a| a == flag);
+    // Fork: an explicit --name opts into offline mode, even in release builds.
+    let offline_allowed = OFFLINE_ALLOWED || has("--name");
     let session_from_stdin = has("--session-from-stdin");
     if session_from_stdin && std::env::var_os(mako_auth::channel::LINK_ENV).is_some() {
         let _ = mako_auth::channel::write_ready(std::io::stdout().lock());
@@ -218,13 +220,13 @@ fn run_client() -> Result<()> {
         )),
         (None, None) => gpu_recovery::order(mako_render::backend_candidates()),
     };
-    if session.is_none() && OFFLINE_ALLOWED && benchmark.is_none() {
+    if session.is_none() && offline_allowed && benchmark.is_none() {
         log::warn!(
-            "No Minecraft account: this development build plays offline as {}. Online servers will refuse to let you in; start the client from Mako Launcher (cargo build --release -p mako-client -p mako-launcher, then ./target/release/mako-launcher) and sign in to play on them.",
+            "No Minecraft account: playing offline as {}. Online servers (online-mode=true) will refuse to let you in; start the client from Mako Launcher (cargo build --release -p mako-client -p mako-launcher, then ./target/release/mako-launcher) and sign in to play on them.",
             value("--name").unwrap_or("MakoDev")
         );
     }
-    if session.is_none() && !OFFLINE_ALLOWED && benchmark.is_none() {
+    if session.is_none() && !offline_allowed && benchmark.is_none() {
         bail!(
             "Start Mako Client from the launcher and sign in with a Microsoft account that owns Minecraft: Java Edition."
         );
@@ -388,12 +390,12 @@ fn run_client() -> Result<()> {
     let has_game_files = has("--checker")
         || benchmark.is_some()
         || mako_assets::MinecraftDir::locate().is_ok_and(|dir| dir.has_game_files());
-    if OFFLINE_ALLOWED && !has_game_files {
+    if offline_allowed && !has_game_files {
         log::warn!(
             "The Minecraft 1.8.9 files were not found, so blocks show placeholder textures. Run Mako Launcher once (cargo build --release -p mako-client -p mako-launcher, then ./target/release/mako-launcher), sign in and press Play: it downloads them from Mojang."
         );
     }
-    if !OFFLINE_ALLOWED && !has_game_files {
+    if !offline_allowed && !has_game_files {
         log::error!(
             "The Minecraft 1.8.9 files were not found. Open Mako Launcher and press Play, and it downloads them from Mojang."
         );
@@ -405,7 +407,7 @@ fn run_client() -> Result<()> {
         smoke: has("--smoke"),
         checker: has("--checker"),
         vsync: !has("--no-vsync") && benchmark.is_none(),
-        singleplayer: has("--singleplayer") && (OFFLINE_ALLOWED || session.is_some()),
+        singleplayer: has("--singleplayer") && (offline_allowed || session.is_some()),
         connect,
         name: name.to_string(),
         capture,
